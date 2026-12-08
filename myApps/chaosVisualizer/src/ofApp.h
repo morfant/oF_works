@@ -12,6 +12,7 @@
 #define HOST "127.0.0.1"
 #define PORT_OUT 57120
 #define PORT_IN 12000
+#define SCLANG_PATH "/Applications/SuperCollider.app/Contents/MacOS/sclang"
 
 #define SEED_SIT_THR 5
 #define ATTR_ITER_NUM 10000
@@ -20,6 +21,7 @@
 class ofApp : public ofBaseApp {
 public:
 	void setup();
+	void launchSuperCollider();
 	void update();
 	void draw();
 
@@ -123,6 +125,10 @@ public:
 	ofxToggle toggleMainCircle; // 메인 원 표시 토글
 	ofxToggle toggleFieldClip;
 	ofxLabel ageLabel;
+	ofxLabel scLabel; // SuperCollider 실행 상태
+	std::string scStatus;
+	ofxGuiGroup helpGroup; // 키보드·마우스 조작 안내
+	ofxLabel helpLabels[8];
 
 	// OSC
 	ofxOscSender sender;

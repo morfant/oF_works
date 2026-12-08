@@ -1,5 +1,6 @@
 // ofApp.cpp
 #include "ofApp.h"
+#include <unistd.h>
 
 static const float MAIN_CIRCLE_RADIUS = 400.0f; // 기존 220.0f 에서 확장된 원 경계 반지름
 
@@ -9,10 +10,39 @@ static const float CORRECTION_CYCLE_SEC = 60.0f;   // one full grow->shrink cycl
 static const float CORRECTION_NOISE_RATE = 0.25f;  // Perlin time rate
 
 //--------------------------------------------------------------
+// 앱과 함께 SuperCollider 를 켠다. 끄는 것은 boot.scd 가 앱의 PID 를 보고 알아서 한다.
+void ofApp::launchSuperCollider() {
+	// 직전에 끈 앱의 SC 가 아직 종료 중이면 잠깐 기다린다
+	for (int i = 0; i < 50 && std::system("pgrep -f 'sclang .*src/boot\\.scd' > /dev/null") == 0; ++i) {
+		ofSleepMillis(100);
+	}
+
+	// SC IDE 등이 이미 켜져 있으면 포트가 겹치므로 새로 띄우지 않는다
+	if (std::system("pgrep -x sclang > /dev/null") == 0) {
+		scStatus = "already open";
+		ofLogNotice() << "sclang is already running; evaluate src/engine.scd there.";
+		return;
+	}
+
+	if (access(SCLANG_PATH, X_OK) != 0) {
+		scStatus = "not found";
+		ofLogError() << "sclang not found: " << SCLANG_PATH;
+		return;
+	}
+
+	std::string script = ofToDataPath("../../src/boot.scd", true);
+	std::string log = ofToDataPath("sc.log", true);
+	std::string cmd = std::string("\"") + SCLANG_PATH + "\" \"" + script + "\" "
+		+ ofToString(getpid()) + " > \"" + log + "\" 2>&1 &";
+	scStatus = std::system(cmd.c_str()) == 0 ? "auto" : "failed";
+}
+
+//--------------------------------------------------------------
 void ofApp::setup() {
 	ofSetFrameRate(60);
 	ofSetCircleResolution(32);
 	ofBackground(0);
+	launchSuperCollider(); // 소켓을 열기 전에 실행해야 sclang 이 물려받지 않는다
 	sender.setup(HOST, PORT_OUT);
 	receiver.setup(PORT_IN);
 
@@ -171,6 +201,20 @@ void ofApp::setup() {
 	toggleFieldClip.addListener(this, &ofApp::onToggleFieldClip);
 
 	gui.add(ageLabel.setup("Mover Age", "0.0"));
+	gui.add(scLabel.setup("SC", scStatus));
+
+	// 키보드·마우스 조작 안내 (keyPressed / mouseDragged 를 바꾸면 여기도 고칠 것)
+	// 기본 비트맵 글꼴은 한글을 못 그리고, 패널 폭에 맞게 짧게 쓴다
+	helpGroup.setup("Keys / Mouse");
+	helpGroup.add(helpLabels[0].setup("c", "add mover"));
+	helpGroup.add(helpLabels[1].setup("v", "remove last mover"));
+	helpGroup.add(helpLabels[2].setup("s", "release seed"));
+	helpGroup.add(helpLabels[3].setup("z / x", "seed mass - / +"));
+	helpGroup.add(helpLabels[4].setup("1-9", "blackhole on/off"));
+	helpGroup.add(helpLabels[5].setup("m", "attractor lines"));
+	helpGroup.add(helpLabels[6].setup("drag", "move blackhole"));
+	helpGroup.add(helpLabels[7].setup("esc", "quit"));
+	gui.add(&helpGroup);
 
 	// Initialize collision counting window
 	collisionWindowDuration = 0.1f;
@@ -660,8 +704,9 @@ void ofApp::drawUI() {
 
 	// ---- Debug Info: FPS & counts ----
 	ofSetColor(255);
-	ofDrawBitmapStringHighlight("FPS: " + ofToString(ofGetFrameRate(), 1), 20, 520);
-	ofDrawBitmapStringHighlight("Movers: " + ofToString(movers.size()), 20, 540);
+	float infoY = gui.getShape().getBottom() + 24; // 패널 바로 아래
+	ofDrawBitmapStringHighlight("FPS: " + ofToString(ofGetFrameRate(), 1), 20, infoY);
+	ofDrawBitmapStringHighlight("Movers: " + ofToString(movers.size()), 20, infoY + 20);
 
 	// Dynamic CorrectionFactor preview (Perlin * age envelope)
 	float t = firstMoverAge;
@@ -674,7 +719,7 @@ void ofApp::drawUI() {
 	float n = ofNoise(t * CORRECTION_NOISE_RATE);
 	float signedN = ofMap(n, 0.0f, 1.0f, -1.0f, 1.0f);
 	float dynamicCorrectionFactor = ofClamp(signedN * amp, -5.0f, 5.0f);
-	ofDrawBitmapStringHighlight("CorrectionFactor(dyn): " + ofToString(dynamicCorrectionFactor, 3), 20, 560);
+	ofDrawBitmapStringHighlight("CorrectionFactor(dyn): " + ofToString(dynamicCorrectionFactor, 3), 20, infoY + 40);
 }
 
 void ofApp::onInitXChanged(float & val) {
